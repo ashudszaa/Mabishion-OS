@@ -1,0 +1,56 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mabishion · AI Office</title>
+<style>
+*{box-sizing:border-box}body{background:#f6f7f3;color:#153c37;margin:auto;max-width:1120px;padding:3vw;font:16px/1.5 system-ui}header,article{display:flex;justify-content:space-between;align-items:center;gap:10px}header{border-bottom:1px solid #ccd6cf;padding-bottom:20px}b{font-size:20px}small{letter-spacing:.09em;font-weight:600;font-size:12px}h1{font:normal clamp(38px,6vw,64px) Georgia;margin:46px 0 12px}h2{font-size:21px;margin-top:0}main{display:grid;grid-template-columns:2fr 3fr;gap:18px}section{background:white;border:1px solid #dde4dc;border-radius:16px;padding:26px}input,select,button{padding:12px;font:inherit;border-radius:8px;border:1px solid #a8b9b5}select,input[type=password]{width:100%;margin:6px 0 16px}button{cursor:pointer;background:#14594c;color:white;border:0;padding-inline:22px}button:disabled{opacity:.5}article{border-top:1px solid #e2e7e0;padding:15px 0}em{font:14px system-ui;background:#def3e1;border-radius:16px;padding:5px 12px}p{color:#4b635e}#login{max-width:450px}#msg{min-height:24px}main[hidden]{display:none}@media(max-width:700px){main{grid-template-columns:1fr}section{padding:18px}}
+</style>
+<header><b>Mabishion / AI Office</b><small>LOCAL · FICTIONAL DATA</small><button hidden id="lock">Lock</button></header>
+<h1>Task intake</h1><p id="msg" role="status">Unlock the private workspace to try a sample brief.</p>
+<section id="login"><form id="auth"><label>Founder access key<input id="token" type="password" required autocomplete="off"></label><button>Unlock</button></form></section>
+<main hidden><section><h2>New task</h2><form id="create"><label>Sample brief<select id="brief"></select></label><p id="details"></p>
+<label>Priority<select id="priority"><option>low</option><option selected>medium</option><option>high</option></select></label>
+<label><input type="checkbox" required> I confirm this data is fictional.</label><p><button id="submitTask">Create task</button></p></form></section>
+<section><h2>Open tasks</h2><div id="list"></div><button hidden id="more">Load earlier tasks</button></section></main>
+<script type="module">
+const el=id=>document.getElementById(id)
+let token,fixtures,key,next
+const message=t=>el('msg').textContent=t
+async function api(route,body){
+ const res=await fetch('/api/v1/'+route,{method:body?'POST':'GET',headers:{Authorization:'Bearer '+token,...(body?{'Idempotency-Key':key,'Content-Type':'application/json'}:{})},body:JSON.stringify(body)})
+ const value=await res.json()
+ if(!res.ok)throw Error(value.error.message)
+ return value
+}
+async function tasks(cursor){
+ const page=await api('tasks'+(cursor?'?cursor='+cursor:''))
+ if(!cursor)el('list').textContent=page.items.length?'':'No tasks yet. Create your first sample task.'
+ for(const item of page.items){
+ const row=document.createElement('article'),status=document.createElement('em')
+ row.textContent=item.title+' · '+item.priority
+ status.textContent=item.status;row.append(status);el('list').append(row)
+ }
+ next=page.next;el('more').hidden=!next
+}
+function change(){
+ key=crypto.randomUUID()
+ const f=fixtures[el('brief').value]
+ el('details').textContent=f.description+' Expected output — '+f.requestedOutcome
+}
+el('auth').onsubmit=async e=>{
+ e.preventDefault();token=el('token').value;el('token').value=''
+ try{
+ fixtures=await api('fixtures');await tasks()
+ el('brief').replaceChildren(...fixtures.map((f,i)=>new Option(f.title,i)))
+ change();el('login').hidden=true;document.querySelector('main').hidden=false;el('lock').hidden=false;message('Choose a fictional brief and assign its priority.')
+ }catch(err){message(err.message)}
+}
+el('lock').onclick=()=>location.reload()
+el('more').onclick=()=>tasks(next).catch(e=>message(e.message))
+el('brief').onchange=el('priority').onchange=change
+el('create').onsubmit=async e=>{
+ e.preventDefault();el('submitTask').disabled=true
+ try{
+ await api('intake-items',{...fixtures[el('brief').value],priority:el('priority').value,dataIsFictional:true})
+ el('create').reset();change();message('Task saved.');await tasks()
+ }catch(err){message(err.message)}finally{el('submitTask').disabled=false}
+}
+</script></html>
