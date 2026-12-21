@@ -8,15 +8,20 @@ From this directory, create a local access key once. The exclusive write preserv
 
 ```sh
 npm ci
-node -e "require('node:fs').writeFileSync('.dev.vars','FOUNDER_TOKEN='+require('node:crypto').randomBytes(32).toString('hex')+'\\n',{flag:'wx',mode:0o600})"
+node -e "require('node:fs').writeFileSync('.dev.vars',['FOUNDER_TOKEN','QA_TOKEN'].map(k=>k+'='+require('node:crypto').randomBytes(32).toString('hex')).join('\n')+'\n',{flag:'wx',mode:0o600})"
 npm run migrate
 npm run dev -- --port 8794
 ```
 
 Open http://127.0.0.1:8794 and use the value after FOUNDER_TOKEN= in your private .dev.vars file. Keep this key out of Git and chat. Choose a sample, confirm it is fictional and create a task. Reload to lock and sign back in to confirm persistence. Run `npm test` in another terminal while the local server is running. Tests write synthetic records to local D1. Never expose the Wrangler development server.
 
-## Scope
+## Run a fictional product through the pipeline
 
-The API supports fixtures, intake submission, paginated task list, task details and audit history. The server accepts only supplied fictional examples. Matching keys replay the original task, conflicting valid payloads return 409. A new form submission starts a new request. The prototype uses a local bearer key in memory. It does not implement production founder sessions, independent service identities, approvals, product builds, QA sign-off or deployment.
+1. If upgrading a single-key installation, add a distinct random QA_TOKEN to .dev.vars and rerun the local migrations. Keep both keys private and use separate browsers for the two roles.
+2. As founder, select Review on a task. Save acceptance notes for the fixed intake template. Approve that revision (G-02), then approve the local build (G-03). A new revision invalidates the previous approval path.
+3. Lock the app. The reviewer uses QA_TOKEN, opens Review, downloads the ZIP and checks its SHA-256 against the displayed checksum. Inspect the files and run node run.mjs in an isolated unpacked directory with Node 24. Compare the output to expected.json, check the plan and record findings. The generated script demonstrates deduplication within one process. It is not a hosted service.
+4. A failed review allows another attempt on the same run. Use a new revision for scope changes. Each attempt requires its own evidence. The founder can accept the active passing export (G-04). This does not deploy anything.
+
+Run npm test only on local synthetic data. Test records include simulated approvals and QA reports. The shared development machine holds both keys. Real independent sign-off requires a separate reviewer with isolated credentials. The prototype stores immutable step history and ZIP bytes in local D1. A synchronous fixed-template builder does not interpret arbitrary plan text or call AI providers. Production identity, queued jobs, external agents, marketing, payments and deployment remain outside the prototype.
 
 Hosting selection is [Workers Free](https://developers.cloudflare.com/workers/platform/pricing/) with [D1 Free](https://developers.cloudflare.com/d1/platform/pricing/). The database ID is a local placeholder. No remote resources are provisioned. Require separate approval, authentication hardening, tested backups and quota controls before any deployment.

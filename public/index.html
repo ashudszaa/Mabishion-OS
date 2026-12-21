@@ -1,56 +1,422 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Mabishion · AI Office</title>
-<style>
-*{box-sizing:border-box}body{background:#f6f7f3;color:#153c37;margin:auto;max-width:1120px;padding:3vw;font:16px/1.5 system-ui}header,article{display:flex;justify-content:space-between;align-items:center;gap:10px}header{border-bottom:1px solid #ccd6cf;padding-bottom:20px}b{font-size:20px}small{letter-spacing:.09em;font-weight:600;font-size:12px}h1{font:normal clamp(38px,6vw,64px) Georgia;margin:46px 0 12px}h2{font-size:21px;margin-top:0}main{display:grid;grid-template-columns:2fr 3fr;gap:18px}section{background:white;border:1px solid #dde4dc;border-radius:16px;padding:26px}input,select,button{padding:12px;font:inherit;border-radius:8px;border:1px solid #a8b9b5}select,input[type=password]{width:100%;margin:6px 0 16px}button{cursor:pointer;background:#14594c;color:white;border:0;padding-inline:22px}button:disabled{opacity:.5}article{border-top:1px solid #e2e7e0;padding:15px 0}em{font:14px system-ui;background:#def3e1;border-radius:16px;padding:5px 12px}p{color:#4b635e}#login{max-width:450px}#msg{min-height:24px}main[hidden]{display:none}@media(max-width:700px){main{grid-template-columns:1fr}section{padding:18px}}
-</style>
-<header><b>Mabishion / AI Office</b><small>LOCAL · FICTIONAL DATA</small><button hidden id="lock">Lock</button></header>
-<h1>Task intake</h1><p id="msg" role="status">Unlock the private workspace to try a sample brief.</p>
-<section id="login"><form id="auth"><label>Founder access key<input id="token" type="password" required autocomplete="off"></label><button>Unlock</button></form></section>
-<main hidden><section><h2>New task</h2><form id="create"><label>Sample brief<select id="brief"></select></label><p id="details"></p>
-<label>Priority<select id="priority"><option>low</option><option selected>medium</option><option>high</option></select></label>
-<label><input type="checkbox" required> I confirm this data is fictional.</label><p><button id="submitTask">Create task</button></p></form></section>
-<section><h2>Open tasks</h2><div id="list"></div><button hidden id="more">Load earlier tasks</button></section></main>
-<script type="module">
-const el=id=>document.getElementById(id)
-let token,fixtures,key,next
-const message=t=>el('msg').textContent=t
-async function api(route,body){
- const res=await fetch('/api/v1/'+route,{method:body?'POST':'GET',headers:{Authorization:'Bearer '+token,...(body?{'Idempotency-Key':key,'Content-Type':'application/json'}:{})},body:JSON.stringify(body)})
- const value=await res.json()
- if(!res.ok)throw Error(value.error.message)
- return value
-}
-async function tasks(cursor){
- const page=await api('tasks'+(cursor?'?cursor='+cursor:''))
- if(!cursor)el('list').textContent=page.items.length?'':'No tasks yet. Create your first sample task.'
- for(const item of page.items){
- const row=document.createElement('article'),status=document.createElement('em')
- row.textContent=item.title+' · '+item.priority
- status.textContent=item.status;row.append(status);el('list').append(row)
- }
- next=page.next;el('more').hidden=!next
-}
-function change(){
- key=crypto.randomUUID()
- const f=fixtures[el('brief').value]
- el('details').textContent=f.description+' Expected output — '+f.requestedOutcome
-}
-el('auth').onsubmit=async e=>{
- e.preventDefault();token=el('token').value;el('token').value=''
- try{
- fixtures=await api('fixtures');await tasks()
- el('brief').replaceChildren(...fixtures.map((f,i)=>new Option(f.title,i)))
- change();el('login').hidden=true;document.querySelector('main').hidden=false;el('lock').hidden=false;message('Choose a fictional brief and assign its priority.')
- }catch(err){message(err.message)}
-}
-el('lock').onclick=()=>location.reload()
-el('more').onclick=()=>tasks(next).catch(e=>message(e.message))
-el('brief').onchange=el('priority').onchange=change
-el('create').onsubmit=async e=>{
- e.preventDefault();el('submitTask').disabled=true
- try{
- await api('intake-items',{...fixtures[el('brief').value],priority:el('priority').value,dataIsFictional:true})
- el('create').reset();change();message('Task saved.');await tasks()
- }catch(err){message(err.message)}finally{el('submitTask').disabled=false}
-}
-</script></html>
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  />
+  <title>Mabishion · AI Office</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      background: #f6f7f3;
+      color: #153c37;
+      margin: auto;
+      max-width: 1120px;
+      padding: 3vw;
+      font: 16px/1.5 system-ui;
+    }
+    header,
+    article {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+    }
+    header {
+      border-bottom: 1px solid #ccd6cf;
+      padding-bottom: 20px;
+    }
+    b {
+      font-size: 20px;
+    }
+    small {
+      letter-spacing: 0.09em;
+      font-weight: 600;
+      font-size: 12px;
+    }
+    h1 {
+      font: normal clamp(38px, 6vw, 64px) Georgia;
+      margin: 46px 0 12px;
+    }
+    h2 {
+      font-size: 21px;
+      margin-top: 0;
+    }
+    main {
+      display: grid;
+      grid-template-columns: 2fr 3fr;
+      gap: 18px;
+    }
+    section {
+      background: white;
+      border: 1px solid #dde4dc;
+      border-radius: 16px;
+      padding: 26px;
+    }
+    input,
+    select,
+    button {
+      padding: 12px;
+      font: inherit;
+      border-radius: 8px;
+      border: 1px solid #a8b9b5;
+    }
+    select,
+    input[type="password"] {
+      width: 100%;
+      margin: 6px 0 16px;
+    }
+    button {
+      cursor: pointer;
+      background: #14594c;
+      color: white;
+      border: 0;
+      padding-inline: 22px;
+    }
+    button:disabled {
+      opacity: 0.5;
+    }
+    article {
+      border-top: 1px solid #e2e7e0;
+      padding: 15px 0;
+    }
+    em {
+      font: 14px system-ui;
+      background: #def3e1;
+      border-radius: 16px;
+      padding: 5px 12px;
+    }
+    p {
+      color: #4b635e;
+    }
+    #login {
+      max-width: 450px;
+    }
+    #msg {
+      min-height: 24px;
+    }
+    main[hidden] {
+      display: none;
+    }
+    @media (max-width: 700px) {
+      main {
+        grid-template-columns: 1fr;
+      }
+      section {
+        padding: 18px;
+      }
+    }
+    article {
+      flex-wrap: wrap;
+    }
+    article button {
+      padding: 7px 12px;
+    }
+    main > * {
+      min-width: 0;
+    }
+    #panel {
+      margin-top: 20px;
+      overflow-wrap: anywhere;
+    }
+    textarea {
+      width: 100%;
+      padding: 12px;
+      font: inherit;
+    }
+    #controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-top: 14px;
+    }
+  </style>
+  <header>
+    <b>Mabishion / AI Office</b><small>LOCAL · FICTIONAL DATA</small
+    ><button hidden id="lock">Lock</button>
+  </header>
+  <h1>Task intake</h1>
+  <p id="msg" role="status">
+    Unlock the private workspace to try a sample brief.
+  </p>
+  <section id="login">
+    <form id="auth">
+      <label
+        >Founder or QA access key<input
+          id="token"
+          type="password"
+          required
+          autocomplete="off" /></label
+      ><button>Unlock</button>
+    </form>
+  </section>
+  <main hidden>
+    <section>
+      <h2>New task</h2>
+      <form id="create">
+        <label>Sample brief<select id="brief"></select></label>
+        <p id="details"></p>
+        <label
+          >Priority<select id="priority">
+            <option>low</option>
+            <option selected>medium</option>
+            <option>high</option>
+          </select></label
+        >
+        <label
+          ><input type="checkbox" required /> I confirm this data is
+          fictional.</label
+        >
+        <p><button id="submitTask">Create task</button></p>
+      </form>
+    </section>
+    <section>
+      <h2>Task pipeline</h2>
+      <div id="list"></div>
+      <button hidden id="more">Load earlier tasks</button>
+    </section>
+  </main>
+  <section hidden id="panel">
+    <small id="stage"></small>
+    <h2 id="job"></h2>
+    <p id="snapshot"></p>
+    <p id="checksum"></p>
+    <label id="edit"
+      >Acceptance notes for this fixed intake template<textarea
+        maxlength="1200"
+        rows="3"
+        id="plan"
+      ></textarea>
+    </label>
+    <label id="evidence"
+      >Independent test report<textarea
+        maxlength="1800"
+        rows="3"
+        id="report"
+      ></textarea>
+    </label>
+    <div id="controls"></div>
+    <p role="status" id="feedback"></p>
+    <details>
+      <summary>Revision and decision history</summary>
+      <ol id="events"></ol>
+    </details>
+  </section>
+  <script type="module">
+    const el = (id) => document.getElementById(id);
+    let role, token, fixtures, key, next;
+    const message = (t) => (el("msg").textContent = t);
+    async function api(route, body) {
+      const res = await fetch("/api/v1/" + route, {
+        method: body ? "POST" : "GET",
+        headers: {
+          Authorization: "Bearer " + token,
+          ...(body
+            ? { "Idempotency-Key": key, "Content-Type": "application/json" }
+            : {}),
+        },
+        body: JSON.stringify(body),
+      });
+      const value = await res.json();
+      if (!res.ok) throw Error(value.error.message);
+      return value;
+    }
+    async function tasks(cursor) {
+      const page = await api("tasks" + (cursor ? "?cursor=" + cursor : ""));
+      if (!cursor)
+        el("list").textContent = page.items.length
+          ? ""
+          : "No tasks yet. Create your first sample task.";
+      for (const item of page.items) {
+        const row = document.createElement("article"),
+          status = document.createElement("em");
+        row.textContent = item.title + " · " + item.priority;
+        status.textContent = item.status;
+        const open = document.createElement("button");
+        open.textContent = "Review";
+        open.onclick = () =>
+          review(item.id).catch((err) => message(err.message));
+        row.append(status, open);
+        el("list").append(row);
+      }
+      next = page.next;
+      el("more").hidden = !next;
+    }
+    function change() {
+      key = crypto.randomUUID();
+      const f = fixtures[el("brief").value];
+      el("details").textContent =
+        f.description + " Expected output — " + f.requestedOutcome;
+    }
+    el("auth").onsubmit = async (e) => {
+      e.preventDefault();
+      token = el("token").value;
+      el("token").value = "";
+      try {
+        role = (await api("session")).role;
+        if (role === "qa") {
+          await tasks();
+          el("login").hidden = true;
+          document.querySelector("main").hidden = false;
+          el("create").parentElement.hidden = true;
+          el("lock").hidden = false;
+          message(
+            "QA workspace · Download and test before submitting a verdict.",
+          );
+          return;
+        }
+        fixtures = await api("fixtures");
+        await tasks();
+        el("brief").replaceChildren(
+          ...fixtures.map((f, i) => new Option(f.title, i)),
+        );
+        change();
+        el("login").hidden = true;
+        document.querySelector("main").hidden = false;
+        el("lock").hidden = false;
+        message("Choose a fictional brief and assign its priority.");
+      } catch (err) {
+        message(err.message);
+      }
+    };
+    el("lock").onclick = () => location.reload();
+    el("more").onclick = () => tasks(next).catch((e) => message(e.message));
+    el("brief").onchange = el("priority").onchange = change;
+    el("create").onsubmit = async (e) => {
+      e.preventDefault();
+      el("submitTask").disabled = true;
+      try {
+        await api("intake-items", {
+          ...fixtures[el("brief").value],
+          priority: el("priority").value,
+          dataIsFictional: true,
+        });
+        el("create").reset();
+        change();
+        message("Task saved.");
+        await tasks();
+      } catch (err) {
+        message(err.message);
+      } finally {
+        el("submitTask").disabled = false;
+      }
+    };
+    let selected;
+    async function review(id) {
+      selected = id;
+      const route = "pipeline/" + id;
+      const { task, current: c, history } = await api(route);
+      if (selected !== id) return;
+      el("panel").hidden = false;
+      el("job").textContent = task.title;
+      el("stage").textContent =
+        role + " · Revision " + c.revision + " · " + c.status;
+      el("snapshot").textContent = c.plan
+        ? c.plan + " · Plan " + c.planHash
+        : "Create a versioned plan. The export runs only the fictional intake template.";
+      el("checksum").textContent = c.checksum
+        ? "Attempt " + c.attempt + " · SHA-256 " + c.checksum
+        : "";
+      el("edit").hidden = role !== "founder" || c.status === "Accepted";
+      el("plan").value =
+        c.plan ||
+        "Submit the sample twice with the same key. Expect one open task with the selected priority.";
+      el("evidence").hidden =
+        role !== "qa" || !["Awaiting QA", "QA passed"].includes(c.status);
+      el("report").value = "";
+      el("feedback").textContent = "";
+      el("events").replaceChildren(
+        ...history.map((h) => {
+          const li = document.createElement("li");
+          li.textContent = [
+            h.created_at + " UTC",
+            h.actor,
+            h.action,
+            "v" + h.revision,
+            h.status,
+            h.report || h.plan,
+            h.checksum,
+          ]
+            .filter(Boolean)
+            .join(" · ");
+          return li;
+        }),
+      );
+      const buttons = el("controls");
+      buttons.replaceChildren();
+      function button(label, fn) {
+        const b = document.createElement("button");
+        b.textContent = label;
+        b.onclick = async () => {
+          b.disabled = true;
+          try {
+            await fn();
+          } catch (e) {
+            el("feedback").textContent =
+              e.message + " · Reopen Review to refresh.";
+          } finally {
+            b.disabled = false;
+          }
+        };
+        buttons.append(b);
+      }
+      function action(label, name, result) {
+        button(label, async () => {
+          if (
+            name !== "plan" &&
+            role === "founder" &&
+            el("plan").value !== c.plan
+          )
+            throw Error("Save your edits as a new revision first");
+          const body = {
+            step: c.step,
+            planHash: c.planHash,
+            checksum: c.checksum,
+          };
+          if (name === "plan") body.plan = el("plan").value;
+          if (name === "qa")
+            Object.assign(body, { report: el("report").value, result });
+          const response = await fetch("/api/v1/" + route + "/" + name, {
+            method: "POST",
+            headers: {
+              Authorization: "Bearer " + token,
+              "Content-Type": "application/json",
+              "Idempotency-Key": crypto.randomUUID(),
+            },
+            body: JSON.stringify(body),
+          });
+          if (!response.ok) throw Error((await response.json()).error.message);
+          await tasks();
+          await review(id);
+        });
+      }
+      if (c.checksum)
+        button("Download ZIP", async () => {
+          const r = await fetch("/api/v1/" + route + "/export", {
+            headers: { Authorization: "Bearer " + token },
+          });
+          if (!r.ok || r.headers.get("X-Checksum") !== c.checksum)
+            throw Error("Export unavailable or changed");
+          const a = document.createElement("a");
+          a.href = URL.createObjectURL(await r.blob());
+          a.download = "workflow-" + c.checksum.slice(0, 12) + ".zip";
+          a.click();
+          setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+        });
+      if (role === "founder") {
+        if (c.status !== "Accepted") action("Save new revision", "plan");
+        if (c.status === "Draft") action("Approve plan · G-02", "approve");
+        if (c.status === "Plan approved")
+          action("Approve build · G-03", "build");
+        if (c.status === "QA failed") action("Retry fixed template", "retry");
+        if (c.status === "QA passed") action("Accept export · G-04", "accept");
+      } else if (!el("evidence").hidden) {
+        action("Record PASS", "qa", "PASS");
+        action("Record FAIL", "qa", "FAIL");
+      }
+      el("panel").scrollIntoView();
+    }
+  </script>
+</html>
