@@ -2,6 +2,10 @@
 
 Private development prototype in Mabishion-OS. The planned website is mabishion.xo.je and the social handle is @mabishion. Neither is connected. See the [v0.2 development handoff](docs/Mabishion-AI-Office-Handoff-v0.2.docx).
 
+## Build and test
+
+With Node 24, run `npm ci` then `npm test`. This builds the Worker and runs the tests using disposable keys and a temporary Miniflare D1 database. No development server or .dev.vars file is needed. Run `npm run build` alone to bundle the Worker into dist without deployment.
+
 ## Run locally with Node 24
 
 From this directory, create a local access key once. The exclusive write preserves an existing .dev.vars file.
@@ -13,7 +17,7 @@ npm run migrate
 npm run dev -- --port 8794
 ```
 
-Open http://127.0.0.1:8794 and use the value after FOUNDER_TOKEN= in your private .dev.vars file. Keep this key out of Git and chat. Choose a sample, confirm it is fictional and create a task. Reload to lock and sign back in to confirm persistence. Run `npm test` in another terminal while the local server is running. Tests write synthetic records to local D1. Never expose the Wrangler development server.
+Open http://127.0.0.1:8794 and use the value after FOUNDER_TOKEN= in your private .dev.vars file. Keep this key out of Git and chat. Choose a sample, confirm it is fictional and create a task. Reload to lock and sign back in to confirm persistence. Never expose the Wrangler development server.
 
 ## Run a fictional product through the pipeline
 
@@ -22,6 +26,6 @@ Open http://127.0.0.1:8794 and use the value after FOUNDER_TOKEN= in your privat
 3. Lock the app. The reviewer uses QA_TOKEN, opens Review, downloads the ZIP and checks its SHA-256 against the displayed checksum. Inspect the files and run node run.mjs in an isolated unpacked directory with Node 24. Compare the output to expected.json, check the plan and record findings. The generated script demonstrates deduplication within one process. It is not a hosted service.
 4. A failed review allows another attempt on the same run. Use a new revision for scope changes. Each attempt requires its own evidence. The founder can accept the active passing export (G-04). This does not deploy anything.
 
-Run npm test only on local synthetic data. Test records include simulated approvals and QA reports. The shared development machine holds both keys. Real independent sign-off requires a separate reviewer with isolated credentials. The prototype stores immutable step history and ZIP bytes in local D1. A synchronous fixed-template builder does not interpret arbitrary plan text or call AI providers. Production identity, queued jobs, external agents, marketing, payments and deployment remain outside the prototype.
+Test records include simulated approvals and QA reports. The shared development machine holds both keys. Real independent sign-off requires a separate reviewer with isolated credentials. The prototype stores immutable step history and ZIP bytes in local D1. A synchronous fixed-template builder does not interpret arbitrary plan text or call AI providers. Production identity, queued jobs, external agents, marketing, payments and deployment remain outside the prototype.
 
 Hosting selection is [Workers Free](https://developers.cloudflare.com/workers/platform/pricing/) with [D1 Free](https://developers.cloudflare.com/d1/platform/pricing/). The database ID is a local placeholder. No remote resources are provisioned. Require separate approval, authentication hardening, tested backups and quota controls before any deployment.

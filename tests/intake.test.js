@@ -1,11 +1,33 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 
-const token = readFileSync(".dev.vars", "utf8").match(
-  /^FOUNDER_TOKEN=(.+)$/m,
-)[1];
-const url = "http://127.0.0.1:8794/api/v1/";
+import { Miniflare } from "miniflare";
+import { unstable_splitSqlQuery } from "wrangler";
+import { after } from "node:test";
+
+const token = crypto.randomUUID();
+const qa = crypto.randomUUID();
+const runtime = new Miniflare({
+  host: "127.0.0.1",
+  port: 0,
+  modules: true,
+  scriptPath: "dist/worker.js",
+  compatibilityDate: "2026-01-01",
+  d1Databases: ["DB"],
+  bindings: { FOUNDER_TOKEN: token, QA_TOKEN: qa },
+});
+after(() => runtime.dispose());
+const db = await runtime.getD1Database("DB");
+for (const file of readdirSync("migrations")
+  .filter((f) => f.endsWith(".sql"))
+  .sort()) {
+  const statements = unstable_splitSqlQuery(
+    readFileSync("migrations/" + file, "utf8"),
+  );
+  await db.batch(statements.map((sql) => db.prepare(sql)));
+}
+const url = new URL("/api/v1/", await runtime.ready).href;
 const headers = { Authorization: "Bearer " + token };
 const get = async (path) => (await fetch(url + path, { headers })).json();
 const key = crypto.randomUUID();
@@ -75,7 +97,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 test("Versioned approvals, artifact replay, role separation and QA recovery", async () => {
-  const qa = readFileSync(".dev.vars", "utf8").match(/^QA_TOKEN=(.+)$/m)[1];
   const { id } = await (await post(sample, crypto.randomUUID())).json();
   const route = url + "pipeline/" + id + "/";
   let state = { step: 0 };

@@ -5,9 +5,12 @@
   "scripts": {
     "migrate": "wrangler d1 migrations apply DB --local",
     "dev": "wrangler dev --local --ip 127.0.0.1",
-    "test": "node --test"
+    "test": "node --test",
+    "build": "wrangler deploy --dry-run --outdir dist",
+    "pretest": "npm run build"
   },
   "devDependencies": {
+    "miniflare": "^4.20260730.0",
     "wrangler": "^4.176.0"
   },
   "dependencies": {
