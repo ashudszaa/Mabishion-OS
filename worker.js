@@ -78,13 +78,19 @@ export default {
           if (!Number.isSafeInteger(cursor) || cursor < 1)
             return error(400, "invalid_cursor");
           const table = path === "tasks" ? "task" : "audit";
+          const filter = url.searchParams.get("status");
+          const params = [cursor];
+          if (filter && table === "task") params.push(filter);
+          const clause = params.length === 2 ? " AND status=?" : "";
           const { results } = await db
             .prepare(
               "SELECT * FROM " +
                 table +
-                " WHERE seq < ? ORDER BY seq DESC LIMIT 51",
+                " WHERE seq < ?" +
+                clause +
+                " ORDER BY seq DESC LIMIT 51",
             )
-            .bind(cursor)
+            .bind(...params)
             .all();
           return send({
             items: results.slice(0, 50),

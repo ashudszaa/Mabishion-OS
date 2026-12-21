@@ -172,3 +172,70 @@ test("Versioned approvals, artifact replay, role separation and QA recovery", as
   assert.equal(state.status, "Accepted");
   assert.equal((await call("plan", { plan: "changed" })).status, 409);
 });
+
+test("QA can supersede PASS with FAIL, stale founder acceptance cannot override it", async () => {
+  const { id } = await (await post(sample, crypto.randomUUID())).json();
+  const path = "pipeline/" + id;
+  async function request(
+    action,
+    state,
+    params = {},
+    secret = token,
+    key = crypto.randomUUID(),
+  ) {
+    return fetch(url + path + "/" + action, {
+      method: "POST",
+      headers: { Authorization: "Bearer " + secret, "Idempotency-Key": key },
+      body: JSON.stringify({
+        step: state.step,
+        planHash: state.planHash,
+        checksum: state.checksum,
+        ...params,
+      }),
+    });
+  }
+  const draft = await (
+    await request("plan", { step: 0 }, { plan: "Verify output" })
+  ).json();
+  const approved = await (await request("approve", draft)).json();
+  const buildKey = crypto.randomUUID();
+  const built = await (
+    await request("build", approved, {}, token, buildKey)
+  ).json();
+  const replay = await request("build", approved, {}, token, buildKey);
+  assert.equal(replay.status, 200);
+  assert.deepEqual(await replay.json(), built);
+  const pass = await (
+    await request("qa", built, { report: "Initial test", result: "PASS" }, qa)
+  ).json();
+  const failed = await (
+    await request("qa", pass, { report: "Regression", result: "FAIL" }, qa)
+  ).json();
+  assert.equal(failed.status, "QA failed");
+  assert.equal((await request("accept", pass)).status, 409);
+  assert.equal((await request("accept", failed)).status, 409);
+  const page = await get("tasks?status=QA%20failed");
+  assert.ok(page.items.some((t) => t.id === id));
+  assert.ok(page.items.every((t) => t.status === "QA failed"));
+  assert.equal((await get(path)).history.length, 5);
+});
+
+test("Audit and artifact history reject modification", async () => {
+  await assert.rejects(
+    db.prepare("UPDATE audit SET actor='other'").run(),
+    /append only/,
+  );
+  await assert.rejects(
+    db.prepare("DELETE FROM pipeline WHERE artifact IS NOT NULL").run(),
+    /immutable/,
+  );
+  assert.equal(
+    (
+      await fetch(url + "audit-events", {
+        headers: { Authorization: "Bearer " + qa },
+      })
+    ).status,
+    403,
+  );
+  assert.equal((await fetch(url + "tasks?cursor=-1", { headers })).status, 400);
+});

@@ -2,11 +2,17 @@
 
 Private development prototype in Mabishion-OS. The planned website is mabishion.xo.je and the social handle is @mabishion. Neither is connected. See the [v0.2 development handoff](docs/Mabishion-AI-Office-Handoff-v0.2.docx).
 
+## Local pilot
+
+Use Node.js 24. From a checkout run `npm ci`, `npm run release`, then `npm start`. Alternatively extract the generated `dist/Mabishion-OS.zip` and run `node local.mjs` in its Mabishion-OS folder. The extracted edition needs no npm install. Read [local setup and recovery](START.md) before first use.
+
+This loopback edition stores its own SQLite database outside the repository. It does not connect to the Wrangler development database. For an automated browser check of the fresh archive, install Python Playwright and Chromium and run `python3 tests/release.py`. The test uses a temporary profile and executes the generated sample in a fresh folder. See [verification evidence](docs/local-verification.md).
+
 ## Build and test
 
 With Node 24, run `npm ci` then `npm test`. This builds the Worker and runs the tests using disposable keys and a temporary Miniflare D1 database. No development server or .dev.vars file is needed. Run `npm run build` alone to bundle the Worker into dist without deployment.
 
-## Run locally with Node 24
+## Alternative development server with Wrangler
 
 From this directory, create a local access key once. The exclusive write preserves an existing .dev.vars file.
 

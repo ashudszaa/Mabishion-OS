@@ -132,14 +132,35 @@
       gap: 12px;
       margin-top: 14px;
     }
+    #refresh {
+      background: #edf3ef;
+      color: #14594c;
+      margin-bottom: 12px;
+    }
+    header {
+      flex-wrap: wrap;
+    }
+    #feedback {
+      overflow-wrap: anywhere;
+    }
+    button:focus-visible,
+    select:focus-visible,
+    input:focus-visible,
+    textarea:focus-visible {
+      outline: 3px solid #bf6500;
+      outline-offset: 2px;
+    }
+    [hidden] {
+      display: none !important;
+    }
   </style>
   <header>
     <b>Mabishion / AI Office</b><small>LOCAL · FICTIONAL DATA</small
     ><button hidden id="lock">Lock</button>
   </header>
-  <h1>Task intake</h1>
+  <h1>Task workspace</h1>
   <p id="msg" role="status">
-    Unlock the private workspace to try a sample brief.
+    Use the private key from your local setup to review fictional tasks.
   </p>
   <section id="login">
     <form id="auth">
@@ -174,6 +195,19 @@
     </section>
     <section>
       <h2>Task pipeline</h2>
+      <label
+        >Review queue<select id="queue">
+          <option value="">All stages</option>
+          <option>Open</option>
+          <option>Draft</option>
+          <option>Plan approved</option>
+          <option>Awaiting QA</option>
+          <option>QA failed</option>
+          <option>QA passed</option>
+          <option>Accepted</option>
+        </select></label
+      >
+      <button id="refresh">Refresh</button>
       <div id="list"></div>
       <button hidden id="more">Load earlier tasks</button>
     </section>
@@ -197,6 +231,7 @@
         id="report"
       ></textarea>
     </label>
+    <p id="verdict"></p>
     <div id="controls"></div>
     <p role="status" id="feedback"></p>
     <details>
@@ -223,16 +258,25 @@
       if (!res.ok) throw Error(value.error.message);
       return value;
     }
+    let requestNumber = 0;
+    el("queue").onchange = el("refresh").onclick = () =>
+      tasks().catch((e) => message(e.message));
     async function tasks(cursor) {
-      const page = await api("tasks" + (cursor ? "?cursor=" + cursor : ""));
+      const requestId = ++requestNumber;
+      const params = new URLSearchParams();
+      if (cursor) params.set("cursor", cursor);
+      if (el("queue").value) params.set("status", el("queue").value);
+      const page = await api("tasks?" + params);
+      if (requestId !== requestNumber) return;
       if (!cursor)
         el("list").textContent = page.items.length
           ? ""
-          : "No tasks yet. Create your first sample task.";
+          : "No tasks in this queue.";
       for (const item of page.items) {
         const row = document.createElement("article"),
           status = document.createElement("em");
-        row.textContent = item.title + " · " + item.priority;
+        row.textContent =
+          "#" + item.seq + " · " + item.title + " · " + item.priority;
         status.textContent = item.status;
         const open = document.createElement("button");
         open.textContent = "Review";
@@ -261,6 +305,7 @@
           el("login").hidden = true;
           document.querySelector("main").hidden = false;
           el("create").parentElement.hidden = true;
+          document.querySelector("main").style.gridTemplateColumns = "1fr";
           el("lock").hidden = false;
           message(
             "QA workspace · Download and test before submitting a verdict.",
@@ -295,6 +340,7 @@
         });
         el("create").reset();
         change();
+        el("queue").value = "";
         message("Task saved.");
         await tasks();
       } catch (err) {
@@ -310,7 +356,7 @@
       const { task, current: c, history } = await api(route);
       if (selected !== id) return;
       el("panel").hidden = false;
-      el("job").textContent = task.title;
+      el("job").textContent = "#" + task.seq + " · " + task.title;
       el("stage").textContent =
         role + " · Revision " + c.revision + " · " + c.status;
       el("snapshot").textContent = c.plan
@@ -326,6 +372,13 @@
       el("evidence").hidden =
         role !== "qa" || !["Awaiting QA", "QA passed"].includes(c.status);
       el("report").value = "";
+      const verdict = history.findLast(
+        (h) => h.action === "qa" && h.checksum === c.checksum,
+      );
+      el("verdict").textContent = verdict
+        ? verdict.status + " · " + verdict.report
+        : "";
+
       el("feedback").textContent = "";
       el("events").replaceChildren(
         ...history.map((h) => {
@@ -370,6 +423,8 @@
             el("plan").value !== c.plan
           )
             throw Error("Save your edits as a new revision first");
+          if (name === "qa" && result === "PASS" && !verified)
+            throw Error("Download and test this export first");
           const body = {
             step: c.step,
             planHash: c.planHash,
@@ -392,6 +447,23 @@
           await review(id);
         });
       }
+      function download(blob, name) {
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = name;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      }
+      if (history.length)
+        button("Decision history", () =>
+          download(
+            new Blob([JSON.stringify({ task, history }, null, 2)], {
+              type: "application/json",
+            }),
+            "history-" + task.id + ".json",
+          ),
+        );
+      let verified = false;
       if (c.checksum)
         button("Download ZIP", async () => {
           const r = await fetch("/api/v1/" + route + "/export", {
@@ -399,11 +471,19 @@
           });
           if (!r.ok || r.headers.get("X-Checksum") !== c.checksum)
             throw Error("Export unavailable or changed");
-          const a = document.createElement("a");
-          a.href = URL.createObjectURL(await r.blob());
-          a.download = "workflow-" + c.checksum.slice(0, 12) + ".zip";
-          a.click();
-          setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+          const blob = await r.blob();
+          const digest = await crypto.subtle.digest(
+            "SHA-256",
+            await blob.arrayBuffer(),
+          );
+          const hex = Array.from(new Uint8Array(digest), (b) =>
+            b.toString(16).padStart(2, "0"),
+          ).join("");
+          if (hex !== c.checksum) throw Error("Download checksum mismatch");
+          download(blob, "workflow-" + hex.slice(0, 12) + ".zip");
+          verified = true;
+          el("feedback").textContent =
+            "ZIP checksum verified. Run the exported workflow before recording a verdict.";
         });
       if (role === "founder") {
         if (c.status !== "Accepted") action("Save new revision", "plan");
