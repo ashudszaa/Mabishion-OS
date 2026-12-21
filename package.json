@@ -3,14 +3,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "migrate": "wrangler d1 migrations apply DB --local",
-    "dev": "wrangler dev --local --ip 127.0.0.1",
     "test": "node --test",
     "build": "wrangler deploy --dry-run --outdir dist",
-    "pretest": "npm run build",
-    "start": "node local.mjs",
-    "backup": "node local.mjs backup",
-    "release": "npm test && node scripts/package.mjs"
+    "pretest": "npm run build"
   },
   "devDependencies": {
     "miniflare": "^4.20260730.0",

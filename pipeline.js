@@ -1,4 +1,4 @@
-import { zipSync, strToU8 } from "fflate";
+import { zipSync, strToU8, unzipSync, strFromU8 } from "fflate";
 
 const hash = async (bytes) =>
   Array.from(
@@ -51,16 +51,49 @@ function build(task, state) {
       passed: true,
     }),
     "README.txt":
-      "Node 24. Run node run.mjs in this directory. Compare stdout with expected.json. This example deduplicates within one execution only.",
-    "run.mjs":
-      "import {readFileSync} from 'node:fs'\nconst execute=" +
-      automate.toString() +
-      "\nconst input=JSON.parse(readFileSync('input.json','utf8'));const records=new Map();execute(input,records);console.log(JSON.stringify(execute(input,records)))",
+      "In the Office QA workspace choose Run verification. The cloud runner checks this revision, processes the fixture twice and compares the result with expected.json. Record your independent review separately.",
+    "workflow.json": JSON.stringify({
+      operation: "intake-to-task",
+      version: 1,
+      replays: 2,
+    }),
+    "workflow-source.txt": automate.toString(),
   };
   return zipSync(
     Object.fromEntries(Object.entries(files).map(([k, v]) => [k, strToU8(v)])),
     { level: 0, mtime: new Date(2020, 0, 1) },
   );
+}
+
+// Only interpret the supported data contract. Never evaluate code from an archive.
+function verifyArtifact(bytes, task, current) {
+  const files = unzipSync(bytes);
+  const read = (name) => JSON.parse(strFromU8(files[name]));
+  const spec = read("workflow.json"),
+    plan = read("plan.json"),
+    input = read("input.json");
+  if (
+    spec.operation !== "intake-to-task" ||
+    spec.version !== 1 ||
+    spec.replays !== 2 ||
+    plan.planHash !== current.planHash ||
+    plan.run !== current.run ||
+    plan.attempt !== current.attempt ||
+    input.key !== task.id ||
+    input.title !== task.title ||
+    input.priority !== task.priority ||
+    input.dataIsFictional !== true
+  )
+    return null;
+  const records = new Map();
+  for (let i = 0; i < spec.replays; i++) automate(input, records);
+  const output = [...records.values()];
+  if (
+    output.length !== 1 ||
+    JSON.stringify(output) !== JSON.stringify(read("expected.json"))
+  )
+    return null;
+  return { checksum: current.checksum, submissions: spec.replays, output };
 }
 
 export async function pipeline({
@@ -115,7 +148,8 @@ export async function pipeline({
   }
   if (request.method !== "POST" || !action)
     return error(405, "invalid_operation");
-  if ((action === "qa") !== (role === "qa")) return error(403, "wrong_role");
+  if (["qa", "verify"].includes(action) !== (role === "qa"))
+    return error(403, "wrong_role");
   const key = request.headers.get("Idempotency-Key");
   if (!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(key))
     return error(400, "invalid_key");
@@ -185,13 +219,22 @@ export async function pipeline({
     state.checksum = await hash(bytes);
     state.status = "Awaiting QA";
   } else if (
-    ["qa", "accept"].includes(action) &&
+    ["qa", "verify", "accept"].includes(action) &&
     current.checksum &&
     body.checksum === current.checksum
   ) {
-    if ((await hash(await artifact())) !== current.checksum)
+    const stored = await artifact();
+    if ((await hash(stored)) !== current.checksum)
       return error(409, "artifact_changed");
-    if (
+    if (action === "verify" && current.status === "Awaiting QA") {
+      try {
+        state.verification = verifyArtifact(stored, task, current);
+      } catch {
+        return error(409, "unsupported_export");
+      }
+      if (!state.verification) return error(409, "verification_failed");
+      state.status = "Awaiting QA";
+    } else if (
       action === "qa" &&
       ["Awaiting QA", "QA passed"].includes(current.status)
     ) {
@@ -201,6 +244,13 @@ export async function pipeline({
         !body.report.trim()
       )
         return error(422, "report_required");
+      if (
+        body.result === "PASS" &&
+        (current.action !== "verify" ||
+          current.verification?.checksum !== current.checksum)
+      )
+        return error(409, "verification_required");
+      state.verification = current.verification;
       state.status = body.result === "PASS" ? "QA passed" : "QA failed";
       state.report = body.report;
     } else if (action === "accept" && current.status === "QA passed") {

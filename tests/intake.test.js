@@ -91,11 +91,6 @@ test("Concurrent submissions create one task and one audit event", async () => {
 
 import { unzipSync } from "fflate";
 import { createHash } from "node:crypto";
-import { execFileSync } from "node:child_process";
-import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-
 test("Versioned approvals, artifact replay, role separation and QA recovery", async () => {
   const { id } = await (await post(sample, crypto.randomUUID())).json();
   const route = url + "pipeline/" + id + "/";
@@ -147,22 +142,15 @@ test("Versioned approvals, artifact replay, role separation and QA recovery", as
   );
   assert.equal(createHash("sha256").update(zip).digest("hex"), state.checksum);
   const files = unzipSync(zip);
-  const dir = mkdtempSync(join(tmpdir(), "office-"));
-  try {
-    for (const file of ["run.mjs", "input.json"])
-      writeFileSync(join(dir, file), files[file]);
-    const output = execFileSync(process.execPath, ["run.mjs"], {
-      cwd: dir,
-      encoding: "utf8",
-      timeout: 5000,
-    });
-    assert.deepEqual(
-      JSON.parse(output),
-      JSON.parse(Buffer.from(files["expected.json"])),
-    );
-  } finally {
-    rmSync(dir, { recursive: true });
-  }
+  assert.equal((await call("qa", report, qa)).status, 409);
+  assert.equal((await call("verify")).status, 403);
+  await advance("verify", {}, qa);
+  assert.deepEqual(
+    state.verification.output,
+    JSON.parse(Buffer.from(files["expected.json"])),
+  );
+  assert.equal(state.verification.checksum, state.checksum);
+  assert.equal(state.verification.submissions, 2);
   await advance("qa", report, qa);
   assert.equal(
     (await call("accept", { checksum: first.checksum })).status,
@@ -205,8 +193,9 @@ test("QA can supersede PASS with FAIL, stale founder acceptance cannot override 
   const replay = await request("build", approved, {}, token, buildKey);
   assert.equal(replay.status, 200);
   assert.deepEqual(await replay.json(), built);
+  const checked = await (await request("verify", built, {}, qa)).json();
   const pass = await (
-    await request("qa", built, { report: "Initial test", result: "PASS" }, qa)
+    await request("qa", checked, { report: "Initial test", result: "PASS" }, qa)
   ).json();
   const failed = await (
     await request("qa", pass, { report: "Regression", result: "FAIL" }, qa)
@@ -217,7 +206,7 @@ test("QA can supersede PASS with FAIL, stale founder acceptance cannot override 
   const page = await get("tasks?status=QA%20failed");
   assert.ok(page.items.some((t) => t.id === id));
   assert.ok(page.items.every((t) => t.status === "QA failed"));
-  assert.equal((await get(path)).history.length, 5);
+  assert.equal((await get(path)).history.length, 6);
 });
 
 test("Audit and artifact history reject modification", async () => {

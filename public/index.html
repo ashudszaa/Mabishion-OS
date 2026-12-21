@@ -155,12 +155,12 @@
     }
   </style>
   <header>
-    <b>Mabishion / AI Office</b><small>LOCAL · FICTIONAL DATA</small
+    <b>Mabishion / AI Office</b><small>AI OFFICE · FICTIONAL DATA</small
     ><button hidden id="lock">Lock</button>
   </header>
   <h1>Task workspace</h1>
   <p id="msg" role="status">
-    Use the private key from your local setup to review fictional tasks.
+    Use your founder or QA access key to review fictional tasks.
   </p>
   <section id="login">
     <form id="auth">
@@ -308,7 +308,7 @@
           document.querySelector("main").style.gridTemplateColumns = "1fr";
           el("lock").hidden = false;
           message(
-            "QA workspace · Download and test before submitting a verdict.",
+            "QA workspace · Run verification and review the results before recording a verdict.",
           );
           return;
         }
@@ -424,7 +424,7 @@
           )
             throw Error("Save your edits as a new revision first");
           if (name === "qa" && result === "PASS" && !verified)
-            throw Error("Download and test this export first");
+            throw Error("Run verification first");
           const body = {
             step: c.step,
             planHash: c.planHash,
@@ -463,7 +463,18 @@
             "history-" + task.id + ".json",
           ),
         );
-      let verified = false;
+      const verified =
+        c.action === "verify" && c.verification?.checksum === c.checksum;
+      if (role === "qa" && c.status === "Awaiting QA" && !verified)
+        action("Run verification", "verify");
+      if (c.verification)
+        el("feedback").textContent =
+          "Server check passed · " +
+          c.verification.submissions +
+          " submissions → " +
+          c.verification.output.length +
+          " task · " +
+          c.verification.output[0].title;
       if (c.checksum)
         button("Download ZIP", async () => {
           const r = await fetch("/api/v1/" + route + "/export", {
@@ -481,9 +492,8 @@
           ).join("");
           if (hex !== c.checksum) throw Error("Download checksum mismatch");
           download(blob, "workflow-" + hex.slice(0, 12) + ".zip");
-          verified = true;
-          el("feedback").textContent =
-            "ZIP checksum verified. Run the exported workflow before recording a verdict.";
+
+          el("feedback").textContent = "Export integrity verified.";
         });
       if (role === "founder") {
         if (c.status !== "Accepted") action("Save new revision", "plan");
